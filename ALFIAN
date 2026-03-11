@@ -1,0 +1,382 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local TextService = game:GetService("TextService")
+
+local player = Players.LocalPlayer
+
+-- ========== DATABASE KATA ==========
+local wordDatabase = {
+    -- Senjata
+    "Sword", "Shotgun", "Sniper", "Shield", "Spear",
+    -- Karakter
+    "Character", "Champion", "Chase", "Charge",
+    -- Skill
+    "Speed", "Strength", "Stealth", "Stamina", "Sprint",
+    -- Item
+    "Potion", "Power", "Portal", "Pistol",
+    -- Map
+    "Mountain", "Map", "Market", "Maze",
+    -- Action
+    "Attack", "Aim", "Avoid", "Absorb",
+    -- B
+    "Bomb", "Blade", "Block", "Boost", "Boss",
+    -- D
+    "Dash", "Damage", "Defense", "Dragon", "Drop",
+    -- E
+    "Energy", "Escape", "Enemy", "Explosion",
+    -- F
+    "Fire", "Fly", "Fight", "Force", "Flash",
+    -- G
+    "Gun", "Gold", "Guard", "Ghost", "Gear",
+    -- H
+    "Health", "Heal", "Hero", "Hit", "Hover",
+    -- I
+    "Ice", "Iron", "Invisible", "Impact",
+    -- J
+    "Jump", "Jetpack", "Javelin",
+    -- K
+    "Kill", "Knight", "Knife",
+    -- L
+    "Laser", "Level", "Lightning", "Loot",
+    -- M
+    "Magic", "Mine", "Missile", "Move",
+    -- N
+    "Ninja", "Nova", "Nuke",
+    -- O
+    "Orbit", "Overload", "Overdrive",
+    -- R
+    "Rocket", "Run", "Reload", "Rage",
+    -- T
+    "Thunder", "Teleport", "Trap", "Tank",
+    -- W
+    "Wallhop", "Weapon", "Wave", "Wind",
+    -- Z
+    "Zero", "Zone", "Zombie",
+}
+
+-- ========== STATE ==========
+local currentInput = ""
+local suggestions = {}
+local selectedIndex = 1
+local isOpen = false
+
+-- ==================== GUI ====================
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "AutoCompleteGUI"
+screenGui.ResetOnSpawn = false
+screenGui.DisplayOrder = 999
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.Parent = player.PlayerGui
+
+-- Main Frame (draggable container)
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 320, 0, 44)
+mainFrame.Position = UDim2.new(0.5, -160, 1, -120)
+mainFrame.BackgroundColor3 = Color3.fromRGB(10, 10, 20)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.ClipsDescendants = false
+mainFrame.Parent = screenGui
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 12)
+
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = Color3.fromRGB(80, 140, 255)
+mainStroke.Thickness = 1.5
+mainStroke.Parent = mainFrame
+
+-- Title bar
+local titleBar = Instance.new("Frame")
+titleBar.Size = UDim2.new(1, 0, 0, 20)
+titleBar.BackgroundColor3 = Color3.fromRGB(20, 20, 40)
+titleBar.BorderSizePixel = 0
+titleBar.Parent = mainFrame
+Instance.new("UICorner", titleBar).CornerRadius = UDim.new(0, 12)
+
+local titleGrad = Instance.new("UIGradient")
+titleGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(40, 80, 200)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(20, 40, 120))
+})
+titleGrad.Parent = titleBar
+
+local titleText = Instance.new("TextLabel")
+titleText.Size = UDim2.new(1, 0, 1, 0)
+titleText.BackgroundTransparency = 1
+titleText.Text = "⌨  AUTO COMPLETE"
+titleText.TextColor3 = Color3.fromRGB(180, 210, 255)
+titleText.TextSize = 10
+titleText.Font = Enum.Font.GothamBold
+titleText.Parent = titleBar
+
+-- Input Box
+local inputBox = Instance.new("TextBox")
+inputBox.Size = UDim2.new(1, -10, 0, 32)
+inputBox.Position = UDim2.new(0, 5, 0, 24)
+inputBox.BackgroundColor3 = Color3.fromRGB(18, 18, 35)
+inputBox.BorderSizePixel = 0
+inputBox.Text = ""
+inputBox.PlaceholderText = "Ketik kata..."
+inputBox.PlaceholderColor3 = Color3.fromRGB(80, 80, 120)
+inputBox.TextColor3 = Color3.fromRGB(220, 220, 255)
+inputBox.TextSize = 14
+inputBox.Font = Enum.Font.GothamBold
+inputBox.ClearTextOnFocus = false
+inputBox.Parent = mainFrame
+Instance.new("UICorner", inputBox).CornerRadius = UDim.new(0, 8)
+
+local inputStroke = Instance.new("UIStroke")
+inputStroke.Color = Color3.fromRGB(60, 100, 200)
+inputStroke.Thickness = 1.2
+inputStroke.Parent = inputBox
+
+local inputPadding = Instance.new("UIPadding")
+inputPadding.PaddingLeft = UDim.new(0, 10)
+inputPadding.Parent = inputBox
+
+-- Suggestion Frame (muncul di atas input)
+local suggFrame = Instance.new("Frame")
+suggFrame.Size = UDim2.new(1, 0, 0, 0)
+suggFrame.Position = UDim2.new(0, 0, 0, -8)
+suggFrame.AnchorPoint = Vector2.new(0, 1)
+suggFrame.BackgroundColor3 = Color3.fromRGB(12, 12, 25)
+suggFrame.BorderSizePixel = 0
+suggFrame.Visible = false
+suggFrame.ClipsDescendants = true
+suggFrame.ZIndex = 10
+suggFrame.Parent = mainFrame
+Instance.new("UICorner", suggFrame).CornerRadius = UDim.new(0, 10)
+
+local suggStroke = Instance.new("UIStroke")
+suggStroke.Color = Color3.fromRGB(60, 100, 200)
+suggStroke.Thickness = 1
+suggStroke.Parent = suggFrame
+
+-- Suggestion List Layout
+local listLayout = Instance.new("UIListLayout")
+listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+listLayout.Padding = UDim.new(0, 2)
+listLayout.Parent = suggFrame
+
+local listPadding = Instance.new("UIPadding")
+listPadding.PaddingTop = UDim.new(0, 4)
+listPadding.PaddingBottom = UDim.new(0, 4)
+listPadding.PaddingLeft = UDim.new(0, 4)
+listPadding.PaddingRight = UDim.new(0, 4)
+listPadding.Parent = suggFrame
+
+-- Output Label (menampilkan kata yang dipilih)
+local outputFrame = Instance.new("Frame")
+outputFrame.Size = UDim2.new(1, -10, 0, 32)
+outputFrame.Position = UDim2.new(0, 5, 0, 60)
+outputFrame.BackgroundColor3 = Color3.fromRGB(8, 20, 15)
+outputFrame.BorderSizePixel = 0
+outputFrame.Visible = false
+outputFrame.Parent = mainFrame
+Instance.new("UICorner", outputFrame).CornerRadius = UDim.new(0, 8)
+
+local outputStroke = Instance.new("UIStroke")
+outputStroke.Color = Color3.fromRGB(60, 180, 100)
+outputStroke.Thickness = 1
+outputStroke.Parent = outputFrame
+
+local outputLabel = Instance.new("TextLabel")
+outputLabel.Size = UDim2.new(1, -10, 1, 0)
+outputLabel.Position = UDim2.new(0, 8, 0, 0)
+outputLabel.BackgroundTransparency = 1
+outputLabel.Text = ""
+outputLabel.TextColor3 = Color3.fromRGB(100, 255, 160)
+outputLabel.TextSize = 13
+outputLabel.Font = Enum.Font.GothamBold
+outputLabel.TextXAlignment = Enum.TextXAlignment.Left
+outputLabel.Parent = outputFrame
+
+-- Resize mainframe saat ada output
+local function updateMainSize(hasOutput)
+    if hasOutput then
+        mainFrame.Size = UDim2.new(0, 320, 0, 100)
+        outputFrame.Visible = true
+    else
+        mainFrame.Size = UDim2.new(0, 320, 0, 64)
+        outputFrame.Visible = false
+    end
+end
+
+-- ==================== SUGGESTION BUTTONS ====================
+
+local suggButtons = {}
+local MAX_SUGGESTIONS = 5
+
+for i = 1, MAX_SUGGESTIONS do
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 30)
+    btn.BackgroundColor3 = Color3.fromRGB(20, 20, 40)
+    btn.BorderSizePixel = 0
+    btn.Text = ""
+    btn.TextColor3 = Color3.fromRGB(200, 200, 255)
+    btn.TextSize = 13
+    btn.Font = Enum.Font.Gotham
+    btn.TextXAlignment = Enum.TextXAlignment.Left
+    btn.LayoutOrder = i
+    btn.Visible = false
+    btn.ZIndex = 11
+    btn.Parent = suggFrame
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+    local btnPad = Instance.new("UIPadding")
+    btnPad.PaddingLeft = UDim.new(0, 10)
+    btnPad.Parent = btn
+
+    -- Prefix highlight label
+    local prefixLbl = Instance.new("TextLabel")
+    prefixLbl.Size = UDim2.new(1, -10, 1, 0)
+    prefixLbl.Position = UDim2.new(0, 10, 0, 0)
+    prefixLbl.BackgroundTransparency = 1
+    prefixLbl.Text = ""
+    prefixLbl.TextColor3 = Color3.fromRGB(100, 180, 255)
+    prefixLbl.TextSize = 13
+    prefixLbl.Font = Enum.Font.GothamBold
+    prefixLbl.TextXAlignment = Enum.TextXAlignment.Left
+    prefixLbl.ZIndex = 12
+    prefixLbl.Parent = btn
+
+    suggButtons[i] = {
+        btn = btn,
+        prefixLbl = prefixLbl
+    }
+end
+
+-- ==================== FUNCTIONS ====================
+
+local function getSuggestions(input)
+    if input == "" then return {} end
+    local result = {}
+    local lower = input:lower()
+    for _, word in ipairs(wordDatabase) do
+        if word:lower():sub(1, #input) == lower then
+            table.insert(result, word)
+            if #result >= MAX_SUGGESTIONS then break end
+        end
+    end
+    return result
+end
+
+local function updateSuggestions()
+    suggestions = getSuggestions(currentInput)
+    local count = #suggestions
+
+    if count == 0 or currentInput == "" then
+        suggFrame.Visible = false
+        isOpen = false
+        for i = 1, MAX_SUGGESTIONS do
+            suggButtons[i].btn.Visible = false
+        end
+        return
+    end
+
+    isOpen = true
+    suggFrame.Visible = true
+
+    for i = 1, MAX_SUGGESTIONS do
+        local data = suggButtons[i]
+        if suggestions[i] then
+            local word = suggestions[i]
+            local prefix = word:sub(1, #currentInput)
+            local rest = word:sub(#currentInput + 1)
+
+            -- Tampilkan sisa kata (abu-abu), prefix di-highlight
+            data.btn.Text = string.rep(" ", #prefix) .. rest
+            data.prefixLbl.Text = prefix
+
+            -- Highlight jika selected
+            if i == selectedIndex then
+                data.btn.BackgroundColor3 = Color3.fromRGB(30, 50, 100)
+                data.btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+                data.prefixLbl.TextColor3 = Color3.fromRGB(130, 200, 255)
+            else
+                data.btn.BackgroundColor3 = Color3.fromRGB(18, 18, 35)
+                data.btn.TextColor3 = Color3.fromRGB(170, 170, 210)
+                data.prefixLbl.TextColor3 = Color3.fromRGB(100, 160, 255)
+            end
+
+            data.btn.Visible = true
+        else
+            data.btn.Visible = false
+        end
+    end
+
+    -- Resize suggFrame
+    local itemH = 30
+    local pad = 8
+    local spacing = 2
+    suggFrame.Size = UDim2.new(1, 0, 0, count * (itemH + spacing) + pad)
+end
+
+local function selectWord(word)
+    inputBox.Text = word
+    currentInput = word
+    inputBox.CursorPosition = #word + 1
+    suggFrame.Visible = false
+    isOpen = false
+
+    -- Tampilkan output
+    outputLabel.Text = "✔  " .. word
+    updateMainSize(true)
+    outputStroke.Color = Color3.fromRGB(60, 200, 100)
+
+    -- Flash efek
+    outputFrame.BackgroundColor3 = Color3.fromRGB(20, 50, 35)
+    task.delay(0.15, function()
+        outputFrame.BackgroundColor3 = Color3.fromRGB(8, 20, 15)
+    end)
+end
+
+-- ==================== INPUT EVENTS ====================
+
+inputBox:GetPropertyChangedSignal("Text"):Connect(function()
+    currentInput = inputBox.Text
+    selectedIndex = 1
+
+    if currentInput == "" then
+        updateMainSize(false)
+        outputLabel.Text = ""
+    end
+
+    updateSuggestions()
+end)
+
+-- Navigasi dengan keyboard
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if not isOpen then return end
+
+    if input.KeyCode == Enum.KeyCode.Down then
+        selectedIndex = math.min(selectedIndex + 1, #suggestions)
+        updateSuggestions()
+
+    elseif input.KeyCode == Enum.KeyCode.Up then
+        selectedIndex = math.max(selectedIndex - 1, 1)
+        updateSuggestions()
+
+    elseif input.KeyCode == Enum.KeyCode.Return or
+           input.KeyCode == Enum.KeyCode.Tab then
+        if suggestions[selectedIndex] then
+            selectWord(suggestions[selectedIndex])
+        end
+    end
+end)
+
+-- Klik tombol suggestion
+for i = 1, MAX_SUGGESTIONS do
+    local data = suggButtons[i]
+    data.btn.MouseButton1Click:Connect(function()
+        if suggestions[i] then
+            selectWord(suggestions[i])
+        end
+    end)
+
+    -- Hover
+    data.btn.MouseEnter:Connect(function()
+        selectedIndex = i
+        updateSuggestions()
+    end)
+end
